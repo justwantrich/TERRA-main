@@ -1,0 +1,42 @@
+# Local experiment outputs — do not commit generated artifacts.
+_local_runs/*
+!_local_runs/README.md
+result-baseline/
+reasoner_outputs/
+TRM_output/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+*.egg
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+config/local.env
+*.key
+secrets/
+
+# IDE and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Logs and temp files
+*.log
+*.tmp
+*.bak
+*.bak_dup
+
+# FX cache (generated during preprocessing)
+fx_usd_myr_cache.csv
+
+# Junction targets on Windows (symlinks are not tracked; listed for clarity)
+# result-baseline, reasoner_outputs, TRM_output may be junctions to _local_runs/

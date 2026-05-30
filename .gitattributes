@@ -1,0 +1,2 @@
+# Large reproducibility dataset — stored via Git LFS (not in normal git blobs).
+data/*.csv filter=lfs diff=lfs merge=lfs -text
