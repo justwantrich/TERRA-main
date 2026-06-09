@@ -1,67 +1,34 @@
-# TERRA: Event-Driven Time-Series Forecasting with Text and Residual Memory
+# TERRA
 
-Palm-oil forecasting with **text summaries**, **numeric baselines**, and **TRM (temporal residual memory)** retrieval.
+**Text-Enhanced Residual Reasoning for time-series forecasting** — a dual-branch framework that combines numeric baselines with news-driven residual correction and retrieval memory (TRM).
 
-## Repository layout
+![TERRA framework](docs/framework.png)
 
-```
-TERRA/
-├── data/                    # Public CSV (prices + news, MYR)
-├── summary/                 # Step 1: window summaries (local Ollama)
-├── preprocessing/           # Optional USD→MYR (skip if data already MYR)
-├── reasoner/                # Method core — see reasoner/README.md
-│   ├── core/                # Multi-provider LLM API
-│   ├── inputs/              # Summary → reasoner_input.jsonl
-│   ├── baselines/           # NeuralForecast baselines
-│   ├── merge/               # Merge text + baseline
-│   ├── memory/              # Build TRM memory
-│   └── inference/           # run_residual (no TRM) + run_with_trm (TERRA)
-├── config/env.example
-└── _local_runs/             # All outputs (gitignored)
-```
+## Idea
 
-## Data (Git LFS)
+Commodity prices move with both market dynamics and news. TERRA treats forecasting in two steps:
 
-The reproducibility CSV under `data/` is stored with **Git LFS**. After cloning:
+1. **Numeric branch** — a time-series model produces baseline price forecasts.
+2. **Text branch** — news is compressed and summarized; an LLM predicts a *residual* that adjusts the baseline.
 
-```bash
-git lfs install
-git clone <repo-url>
-cd TERRA
-git lfs pull
-```
+On the training split, prediction errors are profiled into **TRM memory**. At validation and test time, similar past cases are retrieved to calibrate the residual correction. The final forecast is:
 
-See [data/README.md](data/README.md) for the filename and column overview.
+$$\hat{y} = \hat{y}_{\text{base}} + \hat{r}$$
 
-## Quick start
+## Data
+
+Public palm-oil futures prices (Investing.com) aligned with MPOB news articles, under `data/`. After cloning, run `git lfs pull` if the CSV is not present.
+
+## Reproduce
 
 ```bash
 pip install -r requirements.txt
-cp config/env.example config/local.env   # add API keys; do not commit
-
-# Step 1 — requires Ollama
+cp config/env.example config/local.env   # API keys — do not commit
 python summary/build_windows_and_summaries.py
 ```
 
-Full pipeline (steps 2–7): **[reasoner/README.md](reasoner/README.md)**
-
-## LLM providers (steps 5–7)
-
-| `--provider` | Default model | Env var |
-|--------------|---------------|---------|
-| `deepseek` | `deepseek-v4-flash` | `DEEPSEEK_API_KEY` |
-| `qwen` | `qwen3.6-plus` | `QWEN_API_KEY` |
-| `gemini` | `gemini-3.1-pro-preview` | `GEMINI_API_KEY` |
-| `openai` | `gpt-5.5` | `OPENAI_API_KEY` |
-
-## What to upload vs keep local
-
-| Upload to GitHub | Keep local only |
-|------------------|-----------------|
-| `data/*.csv` | `_local_runs/` |
-| `summary/`, `reasoner/`, `config/env.example` | `result-baseline/`, `reasoner_outputs/`, `TRM_output/` |
-| `README.md`, `requirements.txt`, `LICENSE` | API keys, predictions, memory files |
+Further scripts live under `reasoner/` and `summary/`.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Copyright holder in LICENSE can be updated to your name before publication.
+MIT — see [LICENSE](LICENSE).

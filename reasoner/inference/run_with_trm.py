@@ -37,6 +37,7 @@ from reasoner.core.llm_providers import (
     resolve_llm_config,
     warn_if_missing_api_key,
 )
+from reasoner.core.retrieval_text import build_retrieval_text as _canonical_retrieval_text
 
 DEFAULT_API_URL = "https://api.deepseek.com/v1/chat/completions"  # legacy default; prefer --provider
 
@@ -265,47 +266,18 @@ def _detect_mixed_models_in_output(output_path: str) -> List[str]:
 
 
 def build_query_text_from_residual(rec: Dict[str, Any], *, max_words: int = 220) -> str:
-    """Build retrieval query text from inference-time-visible fields only (no labels, no corrections)."""
-    sj = rec.get("summary_json") if isinstance(rec.get("summary_json"), dict) else {}
-    ps = rec.get("price_stats") if isinstance(rec.get("price_stats"), dict) else {}
-    ta = str(rec.get("text_availability") or "").strip().lower() or "unknown"
+    """Build retrieval query text from inference-time-visible fields only (no labels, no corrections).
 
-    ws = str(sj.get("window_summary") or "").strip()
-    ke = sj.get("key_events") if isinstance(sj.get("key_events"), list) else []
-    pc = sj.get("price_context") if isinstance(sj.get("price_context"), dict) else {}
-    oj = sj.get("overall_judgement") if isinstance(sj.get("overall_judgement"), dict) else {}
-
-    ev_lines: List[str] = []
-    for e in ke[:5]:
-        if not isinstance(e, dict):
-            continue
-        event = str(e.get("event") or e.get("title") or "unknown").strip()
-        impact = str(e.get("impact_direction") or e.get("impact") or "unknown").strip()
-        reason = str(e.get("reason") or e.get("description") or "").strip()
-        if reason:
-            ev_lines.append(f"{impact}: {event} ({reason})")
-        else:
-            ev_lines.append(f"{impact}: {event}")
-
-    hp = rec.get("historical_prices") if isinstance(rec.get("historical_prices"), list) else []
-    hp_tail: List[Any] = []
-    for x in hp[-48:]:
-        try:
-            hp_tail.append(round(float(x), 6))
-        except Exception:
-            continue
-
-    text = (
-        f"text_availability={ta}\n"
-        f"price_stats: last={ps.get('end', ps.get('last',''))} min={ps.get('min','')} max={ps.get('max','')} mean={ps.get('mean','')} std={ps.get('std','')}\n"
-        f"price_context: {json.dumps(pc, ensure_ascii=False)}\n"
-        f"overall_judgement: {json.dumps(oj, ensure_ascii=False)}\n"
-        f"window_summary: {ws}\n"
-        f"key_events: {'; '.join(ev_lines) if ev_lines else '(none)'}\n"
-        f"historical_prices_tail: {json.dumps(hp_tail, ensure_ascii=False)}"
-    ).strip()
-
-    return _word_truncate(text, max_words)
+    Delegates to the canonical builder (reasoner/core/retrieval_text.py) so the query
+    text is schema-identical to the memory ``retrieval_text`` it is compared against.
+    """
+    return _canonical_retrieval_text(
+        text_availability=rec.get("text_availability"),
+        price_stats=rec.get("price_stats") if isinstance(rec.get("price_stats"), dict) else {},
+        summary_json=rec.get("summary_json") if isinstance(rec.get("summary_json"), dict) else {},
+        historical_prices=rec.get("historical_prices"),
+        max_words=max_words,
+    )
 
 
 def _to_float_vector(x: Any) -> Optional[List[float]]:

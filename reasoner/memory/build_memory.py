@@ -38,6 +38,7 @@ from reasoner.core.llm_providers import (
     resolve_llm_config,
     warn_if_missing_api_key,
 )
+from reasoner.core.retrieval_text import build_retrieval_text as _canonical_retrieval_text
 
 DEFAULT_API_URL = "https://api.deepseek.com/v1/chat/completions"  # legacy default; prefer --provider
 
@@ -421,54 +422,23 @@ def build_error_summary(
 
 def build_retrieval_text(
     *,
-    window_id: str,
-    anchor_date: str,
     text_availability: str,
     price_stats: Dict[str, Any],
     summary_json: Dict[str, Any],
+    historical_prices: Any,
     max_words: int = 220,
 ) -> str:
-    sj = summary_json if isinstance(summary_json, dict) else {}
-    ws = str(sj.get("window_summary") or "").strip()
-    ke = sj.get("key_events") if isinstance(sj.get("key_events"), list) else []
-    pc = sj.get("price_context") if isinstance(sj.get("price_context"), dict) else {}
-    oj = sj.get("overall_judgement") if isinstance(sj.get("overall_judgement"), dict) else {}
+    """Delegate to the canonical builder so memory and query text stay symmetric.
 
-    # Compact events (top 5)
-    ev_lines: List[str] = []
-    for e in ke[:5]:
-        if not isinstance(e, dict):
-            continue
-        event = str(e.get("event") or e.get("title") or "unknown").strip()
-        impact = str(e.get("impact_direction") or e.get("impact") or "unknown").strip()
-        reason = str(e.get("reason") or e.get("description") or "").strip()
-        if reason:
-            ev_lines.append(f"{impact}: {event} ({reason})")
-        else:
-            ev_lines.append(f"{impact}: {event}")
-
-    ps = price_stats if isinstance(price_stats, dict) else {}
-    ps_line = f"price_stats: last={ps.get('end', ps.get('last', ''))} min={ps.get('min','')} max={ps.get('max','')} mean={ps.get('mean','')} std={ps.get('std','')}"
-    pc_line = f"price_context: window_trend={pc.get('window_trend', pc.get('trend','unknown'))} volatility={pc.get('volatility_status', pc.get('volatility',''))}"
-    oj_line = (
-        f"overall_judgement: bias={oj.get('bias_for_next_period', oj.get('bias',''))} "
-        f"confidence={oj.get('confidence','')} main_driver={oj.get('main_driver', oj.get('driver',''))}"
+    See reasoner/core/retrieval_text.py for the schema (single source of truth).
+    """
+    return _canonical_retrieval_text(
+        text_availability=text_availability,
+        price_stats=price_stats,
+        summary_json=summary_json,
+        historical_prices=historical_prices,
+        max_words=max_words,
     )
-
-    text = (
-        f"window_id={window_id} anchor_date={anchor_date}\n"
-        f"text_availability={text_availability}\n"
-        f"{ps_line}\n"
-        f"{pc_line}\n"
-        f"{oj_line}\n"
-        f"window_summary={ws}\n"
-        f"key_events={'; '.join(ev_lines) if ev_lines else '(none)'}"
-    ).strip()
-
-    words = text.split()
-    if len(words) <= max_words:
-        return text
-    return " ".join(words[:max_words]).strip()
 
 
 def _rule_correction_from_profile(error_profile: Dict[str, Any]) -> Tuple[str, str]:
@@ -862,11 +832,10 @@ def build_memory(
                 )
 
         retrieval_text = build_retrieval_text(
-            window_id=wid,
-            anchor_date=str(src.get("anchor_date") or ""),
             text_availability=str(src.get("text_availability") or pred.get("text_availability") or ""),
             price_stats=src.get("price_stats") if isinstance(src.get("price_stats"), dict) else {},
             summary_json=src.get("summary_json") if isinstance(src.get("summary_json"), dict) else {},
+            historical_prices=src.get("historical_prices"),
             max_words=220,
         )
 
